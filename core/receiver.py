@@ -44,11 +44,14 @@ def ingest_once():
         file_bytes = p.read_bytes()
         res = firewall.save_config(dev["id"], file_bytes, "push", target_dir)
 
-        if res:
+        if res and res.get("changed"):
             log(f"[ingest] {dev['name']} 新增配置 v{res['version']} (文件: {p.name})", channel="xfer")
             count += 1
+        elif res:
+            log(f"[ingest] {dev['name']} 配置无变化，仍为 v{res['version']} (文件: {p.name})", channel="xfer")
 
-            # 【核心修改】：入库成功后，删除 ftp_upload 中的原文件（阅后即焚）
+        # 新增或判定无变化都清理原文件（阅后即焚），避免接收目录堆积
+        if res:
             try:
                 p.unlink()
                 log(f"[ingest] 已清理原始文件: {p.name}", channel="xfer")
