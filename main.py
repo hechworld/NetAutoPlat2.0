@@ -87,9 +87,13 @@ _log_startup("web.show_api import 完成（配置查看模块）")
 from web import ping_api
 _log_startup("web.ping_api import 完成（连通性检测）")
 
+from web import batchpwd_api
+_log_startup("web.batchpwd_api import 完成（批量改密）")
+
 app.include_router(api.router)
 app.include_router(show_api.router)
 app.include_router(ping_api.router)
+app.include_router(batchpwd_api.router)
 
 
 HOST = "127.0.0.1"   # 仅本机可访问

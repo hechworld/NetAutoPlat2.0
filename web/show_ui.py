@@ -16,7 +16,7 @@ SHOW_BODY = r"""
   .show-bar input { flex:1; min-width:200px; padding:9px 11px; border:1px solid #d1d5db; border-radius:6px;
                     font-family:monospace; font-size:13px; }
   .show-body { display:flex; gap:16px; flex:1; min-height:0; }
-  .show-left { width:340px; flex:none; display:flex; flex-direction:column; background:#fff; border-radius:8px;
+  .show-left { width:420px; flex:none; display:flex; flex-direction:column; background:#fff; border-radius:8px;
                box-shadow:0 1px 3px rgba(0,0,0,.06); overflow:hidden; }
   .show-left-head { display:flex; align-items:center; gap:10px; padding:10px 12px; border-bottom:1px solid #e5e7eb; flex:none; }
   .show-left-head h4 { margin:0; font-size:14px; color:#374151; }
@@ -25,11 +25,10 @@ SHOW_BODY = r"""
   .show-left-scroll table { box-shadow:none; border-radius:0; margin:0; }
   .show-left-scroll th { position:sticky; top:0; z-index:10; background:#f9fafb; box-shadow:0 1px 0 #e5e7eb; }
   .show-left-scroll td { font-size:12px; }
-  .show-name { max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .show-name { max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .sh-ok { color:#10b981; font-weight:600; }
   .sh-err { color:#dc2626; font-weight:600; }
   .sh-run { color:#2563eb; }
-  .show-panes { flex:1; display:flex; gap:16px; min-width:0; }
   .show-pane { flex:1; min-width:0; display:flex; flex-direction:column; background:#fff; border-radius:8px;
                box-shadow:0 1px 3px rgba(0,0,0,.06); padding:12px; }
   .show-pane select { width:100%; padding:7px 9px; border:1px solid #d1d5db; border-radius:6px;
@@ -78,15 +77,9 @@ SHOW_BODY = r"""
       </div>
     </div>
 
-    <div class="show-panes">
-      <div class="show-pane">
-        <select id="shSelLeft" onchange="shPick('left')"></select>
-        <pre id="shPreLeft" class="show-pre">执行完成后，在此选择交换机查看回显。</pre>
-      </div>
-      <div class="show-pane">
-        <select id="shSelRight" onchange="shPick('right')"></select>
-        <pre id="shPreRight" class="show-pre">执行完成后，在此选择交换机查看回显。</pre>
-      </div>
+    <div class="show-pane">
+      <select id="shSel" onchange="shPick()"></select>
+      <pre id="shPre" class="show-pre">执行完成后，在此选择交换机查看回显。</pre>
     </div>
   </div>
 
@@ -180,12 +173,9 @@ async function shRun() {
     if (!res.ok) throw new Error(data.detail || text.slice(0, 300));
 
     shTaskId = data.task_id;
-    shEl('shSelLeft').innerHTML = '';
-    shEl('shSelRight').innerHTML = '';
-    shEl('shPreLeft').textContent = '正在采集…';
-    shEl('shPreRight').textContent = '正在采集…';
-    shEl('shPreLeft').dataset.key = '';
-    shEl('shPreRight').dataset.key = '';
+    shEl('shSel').innerHTML = '';
+    shEl('shPre').textContent = '正在采集…';
+    shEl('shPre').dataset.key = '';
     if (shTimer) clearInterval(shTimer);
     shTimer = setInterval(shPoll, 1000);
     shPoll();
@@ -218,32 +208,30 @@ function shFillSelects(taskId, results) {
   const okList = results.filter(r => r.status === 'success');
   const sig = taskId + '|' + okList.map(r => r.id + ':' + r.name + ':' + r.host).join(',');
   // 轮询每秒一次，内容没变化就不重绘下拉，避免打断用户选择
-  if (shEl('shSelLeft').dataset.sig === sig && shEl('shSelRight').dataset.sig === sig) return;
-  ['shSelLeft', 'shSelRight'].forEach((id, i) => {
-    const sel = shEl(id);
-    const prev = sel.value;
-    sel.dataset.task = taskId;
-    sel.dataset.sig = sig;
-    sel.innerHTML = okList.length
-      ? okList.map(r => `<option value="${r.id}">${shEsc(r.name)} (${shEsc(r.host)})</option>`).join('')
-      : '<option value="">暂无可用回显</option>';
-    if (prev && okList.some(r => String(r.id) === prev)) sel.value = prev;
-    else if (okList.length) sel.value = String(okList[Math.min(i, okList.length - 1)].id);
-  });
-  shPick('left');
-  shPick('right');
+  const sel = shEl('shSel');
+  // 轮询每秒一次，内容没变化就不重绘下拉，避免打断用户选择
+  if (sel.dataset.sig === sig) return;
+  const prev = sel.value;
+  sel.dataset.task = taskId;
+  sel.dataset.sig = sig;
+  sel.innerHTML = okList.length
+    ? okList.map(r => `<option value="${r.id}">${shEsc(r.name)} (${shEsc(r.host)})</option>`).join('')
+    : '<option value="">暂无可用回显</option>';
+  if (prev && okList.some(r => String(r.id) === prev)) sel.value = prev;
+  else if (okList.length) sel.value = String(okList[0].id);
+  shPick();
 }
 
-async function shPick(side) {
-  const sel = shEl(side === 'left' ? 'shSelLeft' : 'shSelRight');
-  const pre = shEl(side === 'left' ? 'shPreLeft' : 'shPreRight');
+async function shPick() {
+  const sel = shEl('shSel');
+  const pre = shEl('shPre');
   const taskId = sel.dataset.task || '';
   const devId = sel.value;
   if (!taskId || !devId) {
     pre.textContent = '执行完成后，在此选择交换机查看回显。';
     return;
   }
-  const key = side + ':' + taskId + ':' + devId;
+  const key = taskId + ':' + devId;
   if (pre.dataset.key === key) return;
   pre.dataset.key = key;
   pre.textContent = '加载中…';

@@ -36,7 +36,7 @@ def ingest_once():
                 break
 
         if not dev:
-            log(f"[ingest] 未知设备文件 {p.name}，未匹配到资产清单中的任何设备")
+            log(f"[ingest] 未知设备文件 {p.name}，未匹配到资产清单中的任何设备", channel="xfer", level="warn")
             _processed_ftp_files.add(file_key)
             continue
 
@@ -45,15 +45,15 @@ def ingest_once():
         res = firewall.save_config(dev["id"], file_bytes, "push", target_dir)
 
         if res:
-            log(f"[ingest] {dev['name']} 新增配置 v{res['version']} (文件: {p.name})")
+            log(f"[ingest] {dev['name']} 新增配置 v{res['version']} (文件: {p.name})", channel="xfer")
             count += 1
 
             # 【核心修改】：入库成功后，删除 ftp_upload 中的原文件（阅后即焚）
             try:
                 p.unlink()
-                log(f"[ingest] 已清理原始文件: {p.name}")
+                log(f"[ingest] 已清理原始文件: {p.name}", channel="xfer")
             except OSError as e:
-                log(f"[ingest] 删除原文件失败: {e}")
+                log(f"[ingest] 删除原文件失败: {e}", channel="xfer", level="error")
 
         _processed_ftp_files.add(file_key)
 

@@ -51,42 +51,55 @@ DEFAULT_SETTINGS = {
     "backup_dir": "data/backups/system", # 系统备份目录
     "linux_default_paths": "/etc/fstab\n/etc/hosts\n/etc/resolv.conf",
     "ftp_enabled": "1", "ftp_port": "21",
-    "ftp_user": "FTPadmin", "ftp_pass": "CETC28-atc10",
+    "ftp_user": "atc", "ftp_pass": "",
     "ftp_root_dir": "data/ftp_upload",
     "sftp_enabled": "1", "sftp_port": "2222",
-    "sftp_user": "FTPadmin", "sftp_pass": "CETC28-atc10"
+    "sftp_user": "atc", "sftp_pass": ""
 }
 
 _logs = deque(maxlen=500)
 _pull_logs = deque(maxlen=500)
 _deploy_logs = deque(maxlen=500)
 _system_logs = deque(maxlen=500)
+_xfer_logs = deque(maxlen=500)
 # 全局自增序号：多通道合并时按序号排序，保证同一秒内的先后顺序不乱
 _seq = 0
 _log_lock = threading.Lock()
 _init_lock = threading.Lock()
 _file_logger = None
+_xfer_logger = None
+
+
+def _make_logger(name, filename):
+    LOGS_DIR.mkdir(parents=True, exist_ok=True)
+    lg = logging.getLogger(name)
+    lg.setLevel(logging.INFO)
+    lg.propagate = False  # 避免父子 logger 互相转发导致重复写入
+    if not lg.handlers:
+        handler = TimedRotatingFileHandler(LOGS_DIR / filename, when="midnight", interval=1,
+                                           backupCount=30, encoding="utf-8")
+        handler.setFormatter(logging.Formatter('%(asctime)s - %(message)s', datefmt='%Y-%m-%d %H:%M:%S'))
+        lg.addHandler(handler)
+    return lg
+
 
 def init_logging():
-    global _file_logger
+    global _file_logger, _xfer_logger
     # 多线程（worker / ftp）会同时首次调用 log()，必须加锁避免重复创建 Handler
     with _init_lock:
         if _file_logger: return
-        LOGS_DIR.mkdir(parents=True, exist_ok=True)
-        log_file = LOGS_DIR / "NetAutoPlat.log"
-        _file_logger = logging.getLogger("NetAutoPlat")
-        _file_logger.setLevel(logging.INFO)
-        if not _file_logger.handlers:
-            handler = TimedRotatingFileHandler(log_file, when="midnight", interval=1, backupCount=30, encoding="utf-8")
-            handler.setFormatter(logging.Formatter('%(asctime)s - %(message)s', datefmt='%Y-%m-%d %H:%M:%S'))
-            _file_logger.addHandler(handler)
+        _file_logger = _make_logger("NetAutoPlat", "NetAutoPlat.log")
+        # FTP/SFTP 传输日志单独一份文件，同时仍保留在全量日志里，保证时间线完整
+        _xfer_logger = _make_logger("NetAutoPlat.xfer", "xfer.log")
 
-def log(msg: str, channel: str = "pull"):
-    """channel: pull=拉取/接收, deploy=配置下发, system=服务自身运行信息"""
+def log(msg: str, channel: str = "pull", level: str = "info"):
+    """channel: pull=拉取/接收, deploy=配置下发, system=服务自身运行信息, xfer=FTP/SFTP 传输
+    level: info/warn/error，warn 与 error 会在行首写入固定标识，页面按标识上色"""
     global _seq
     init_logging()
     ts = datetime.now().strftime("%H:%M:%S")
-    line = f"{ts} {msg}"
+    mark = {"error": "[错误] ", "warn": "[警告] "}.get(level, "")
+    line = f"{ts} {mark}{msg}"
     with _log_lock:
         _seq += 1
         item = (_seq, line)
@@ -95,11 +108,18 @@ def log(msg: str, channel: str = "pull"):
             _deploy_logs.append(item)
         elif channel == "system":
             _system_logs.append(item)
+        elif channel == "xfer":
+            _xfer_logs.append(item)
         else:
             _pull_logs.append(item)
     print(line)
+    # 文件行统一带 [通道] 标识；消息本身已带同名前缀时去掉重复，避免出现 [deploy] [deploy]
+    text = msg[len(f"[{channel}] "):] if msg.startswith(f"[{channel}] ") else msg
+    tagged = f"[{channel}] {mark}{text}"
     if _file_logger:
-        _file_logger.info(msg) # 存入文件
+        _file_logger.info(tagged)  # 全量日志文件
+    if channel == "xfer" and _xfer_logger:
+        _xfer_logger.info(tagged)  # 传输日志另存一份
 
 
 def _flat(items):
@@ -110,6 +130,8 @@ def get_logs(channel: str = "all"):
     with _log_lock:
         if channel == "deploy":
             return _flat(_deploy_logs)
+        if channel == "xfer":
+            return _flat(_xfer_logs)
         if channel == "pull":
             # 拉取日志附带 FTP/SFTP 等接收侧的服务信息；
             # 按写入序号合并，不能用字符串 sorted（同秒内会把“开始”排到“完成”后面）

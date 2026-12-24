@@ -152,7 +152,7 @@ def _load_host_key():
         try:
             return paramiko.RSAKey(filename=str(key_path))
         except Exception as e:
-            log(f"[sftp] 主机密钥读取失败，重新生成: {e}", channel="system")
+            log(f"[sftp] 主机密钥读取失败，重新生成: {e}", channel="xfer", level="warn")
     key = paramiko.RSAKey.generate(2048)
     key.write_private_key_file(str(key_path))
     return key
@@ -168,7 +168,7 @@ def _serve_client(client, host_key, username, password, root):
         while transport.is_active():
             time.sleep(1)
     except Exception as e:
-        log(f"[sftp] 连接异常: {type(e).__name__}: {e}", channel="system")
+        log(f"[sftp] 连接异常: {type(e).__name__}: {e}", channel="xfer", level="warn")
     finally:
         try:
             if transport:
@@ -190,8 +190,8 @@ def run_sftp_server():
                 continue
 
             port = int(s.get("sftp_port") or 2222)
-            username = s.get("sftp_user") or "FTPadmin"
-            password = s.get("sftp_pass") or "CETC28-atc10"
+            username = s.get("sftp_user") or "atc"
+            password = s.get("sftp_pass") or ""
             root = resolve_path(s.get("ftp_root_dir") or "data/ftp_upload")
             root.mkdir(parents=True, exist_ok=True)
             host_key = _load_host_key()
@@ -202,7 +202,7 @@ def run_sftp_server():
             sock.listen(50)
             sock.settimeout(2)
             _server_socket = sock
-            log(f"[sftp] SFTP 服务启动，端口: {port}, 目录: {root}", channel="system")
+            log(f"[sftp] SFTP 服务启动，端口: {port}, 目录: {root}", channel="xfer")
 
             while not _stop_event.is_set():
                 try:
@@ -214,7 +214,7 @@ def run_sftp_server():
                                  daemon=True).start()
         except Exception as e:
             if not _stop_event.is_set():
-                log(f"[sftp] 启动失败: {e}", channel="system")
+                log(f"[sftp] 启动失败: {e}", channel="xfer", level="error")
                 time.sleep(10)
         finally:
             if _server_socket:
@@ -233,7 +233,7 @@ def reload_sftp_server():
     global _server_socket
     _stop_event.set()
     if _server_socket:
-        log("[sftp] 配置变更，重启 SFTP...", channel="system")
+        log("[sftp] 配置变更，重启 SFTP...", channel="xfer")
         try:
             _server_socket.close()
         except OSError:

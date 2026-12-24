@@ -50,7 +50,7 @@ def _collect_one(results, idx, device, command, stamp):
 
     if not ok:
         entry.update({"status": "error", "msg": output, "cost_ms": cost_ms})
-        log(f"[查看] {device['name']} ({device.get('host', '')}): ❌ {output}", channel="system")
+        log(f"[查看] {device['name']} ({device.get('host', '')}): ❌ {output}", channel="system", level="error")
         return
 
     rel, err = shower.write_echo(device, command, output, stamp)
@@ -68,7 +68,7 @@ def _collect_one(results, idx, device, command, stamp):
             channel="system")
     else:
         log(f"[查看] {device['name']} ({device.get('host', '')}): ⚠️ 归档失败 - {err}",
-            channel="system")
+            channel="system", level="warn")
 
 
 def _finish_task(task_id, command):
@@ -103,7 +103,7 @@ def _finish_task(task_id, command):
     except Exception as e:
         task["archived"] = False
         task["archive_error"] = str(e)
-        log(f"[查看] 索引写入失败：{e}", channel="system")
+        log(f"[查看] 索引写入失败：{e}", channel="system", level="error")
     task["status"] = "completed"
 
 
@@ -118,7 +118,7 @@ def _background_show(task_id, devices, command, stamp):
             for fut in as_completed(futures):
                 fut.result()
     except Exception as e:
-        log(f"[查看] 任务异常 {task_id}：{e}", channel="system")
+        log(f"[查看] 任务异常 {task_id}：{e}", channel="system", level="error")
     finally:
         _finish_task(task_id, command)
 

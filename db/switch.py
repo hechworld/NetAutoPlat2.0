@@ -24,6 +24,15 @@ def delete_device(device_id: int):
         c.execute(f"DELETE FROM {TABLE_DEV} WHERE id=?", (device_id,))
         c.execute(f"DELETE FROM {TABLE_CFG} WHERE device_id=?", (device_id,))
 
+def set_password(ids: list, password: str):
+    """批量更新资产清单中的密码记录，返回实际更新台数"""
+    updated = 0
+    with db_session() as c:
+        for dev_id in ids:
+            cur = c.execute(f"UPDATE {TABLE_DEV} SET password=? WHERE id=?", (password, dev_id))
+            updated += cur.rowcount
+    return updated
+
 def save_config(device_id: int, content: str, source: str, target_dir: str):
     with db_session() as c:
         dev = c.execute(f"SELECT name, host FROM {TABLE_DEV} WHERE id=?", (device_id,)).fetchone()

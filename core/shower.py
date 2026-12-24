@@ -181,7 +181,7 @@ def load_index():
             raise ValueError("结构异常")
         return data
     except Exception as e:
-        log(f"[查看] 索引损坏，按空索引继续：{e}", channel="system")
+        log(f"[查看] 索引损坏，按空索引继续：{e}", channel="system", level="warn")
         return {"version": INDEX_VERSION, "tasks": []}
 
 
@@ -229,7 +229,7 @@ def delete_task(task_id):
                     if p.exists():
                         p.unlink()
                 except Exception as e:
-                    log(f"[查看] 删除归档文件失败 {p}：{e}", channel="system")
+                    log(f"[查看] 删除归档文件失败 {p}：{e}", channel="system", level="error")
         data["tasks"] = keep
         _save_index(data)
         return len(removed)

@@ -37,6 +37,9 @@ STATIC_HTML = r"""<!doctype html>
   .field.full { grid-column: 1 / -1; }
   .toolbar { display:flex; gap:8px; margin-bottom:12px; align-items:center; }
   pre.config-pre { background:#0f172a; color:#e2e8f0; padding:12px; border-radius:8px; overflow:auto; max-height:50vh; font-size:12px; margin: 0; }
+  pre.config-pre .lg-err { color:#f87171; }
+  pre.config-pre .lg-warn { color:#fbbf24; }
+  pre.lg-box { font-size:14px; line-height:1.75; }
   .muted { color:#6b7280; font-size:12px; }
 
   .device-form { background:#fff; padding:16px; border-radius:8px; box-shadow:0 1px 3px rgba(0,0,0,.06); margin-bottom:16px; }
@@ -86,6 +89,7 @@ STATIC_HTML = r"""<!doctype html>
   <button class="tab" data-tab="devices" onclick="showMainTab('devices', this)">资产清单</button>
   <button class="tab" data-tab="deploy" onclick="showMainTab('deploy', this)">配置下发</button>
 <!--SHOW_NAV-->
+<!--BATCH_NAV-->
   <button class="tab" data-tab="settings" onclick="showMainTab('settings', this)">接收参数</button>
   <button class="tab" data-tab="logs" onclick="showMainTab('logs', this)">运行日志</button>
 </nav>
@@ -107,6 +111,23 @@ STATIC_HTML = r"""<!doctype html>
 </section>
 
 <section id="ftp_files" class="page hidden">
+  <div class="settings-group">
+    <h3>内嵌 FTP / SFTP 服务端</h3>
+    <div class="grid" style="grid-template-columns:repeat(4, 1fr);">
+      <label class="field">FTP 端口<input id="s_ftp_port" type="number"></label>
+      <label class="field">FTP 用户名<input id="s_ftp_user"></label>
+      <label class="field">FTP 密码<input id="s_ftp_pass" type="password" autocomplete="new-password"></label>
+      <label class="field" style="flex-direction:row;align-items:center;gap:8px;"><input id="s_ftp_enabled" type="checkbox"> 启用 FTP 服务</label>
+      <label class="field">SFTP 端口<input id="s_sftp_port" type="number"></label>
+      <label class="field">SFTP 用户名<input id="s_sftp_user"></label>
+      <label class="field">SFTP 密码<input id="s_sftp_pass" type="password" autocomplete="new-password"></label>
+      <label class="field" style="flex-direction:row;align-items:center;gap:8px;"><input id="s_sftp_enabled" type="checkbox"> 启用 SFTP 服务</label>
+    </div>
+    <div style="display:flex; align-items:flex-end; gap:12px; margin-top:12px;">
+      <label class="field" style="flex:1;">接收目录（FTP/SFTP 共用）<input id="s_ftp_root"></label>
+      <button class="primary" onclick="saveSettings()">保存 FTP/SFTP 配置</button>
+    </div>
+  </div>
   <div class="toolbar">
     <span class="muted">此列表展示通过内嵌 FTP / SFTP 服务端接收到的原始文件。</span>
     <button class="primary" style="margin-left:auto;" onclick="loadFtpFiles()">刷新列表</button>
@@ -247,20 +268,6 @@ STATIC_HTML = r"""<!doctype html>
 
 <section id="settings" class="page hidden">
   <div class="settings-group">
-    <h3>内嵌 FTP / SFTP 服务端</h3>
-    <div class="grid" style="grid-template-columns:repeat(2, 1fr);">
-      <label class="field">FTP 端口<input id="s_ftp_port" type="number"></label>
-      <label class="field">SFTP 端口<input id="s_sftp_port" type="number"></label>
-      <label class="field">FTP 用户名<input id="s_ftp_user"></label>
-      <label class="field">SFTP 用户名<input id="s_sftp_user"></label>
-      <label class="field">FTP 密码<input id="s_ftp_pass" type="text"></label>
-      <label class="field">SFTP 密码<input id="s_sftp_pass" type="text"></label>
-      <label class="field">接收目录（FTP/SFTP 共用）<input id="s_ftp_root"></label>
-      <label class="field" style="flex-direction:row;align-items:center;gap:8px"><input id="s_ftp_enabled" type="checkbox"> 启用 FTP 服务</label>
-      <label class="field" style="flex-direction:row;align-items:center;gap:8px"><input id="s_sftp_enabled" type="checkbox"> 启用 SFTP 服务</label>
-    </div>
-  </div>
-  <div class="settings-group">
     <h3>存储归档目录</h3>
     <div class="grid" style="grid-template-columns:repeat(2, 1fr);">
       <label class="field full">防火墙归档目录<input id="s_fw_store"></label>
@@ -288,20 +295,21 @@ STATIC_HTML = r"""<!doctype html>
 </section>
 
 <section id="logs" class="page hidden">
-  <div class="toolbar"><button class="primary" onclick="loadLogs()">刷新日志</button></div>
-  <div style="display:flex; gap:12px; height:calc(100vh - 200px);">
-    <div style="flex:1; display:flex; flex-direction:column; min-width:0;">
-      <h4 style="margin:0 0 6px 0; font-size:14px; color:#374151;">配置下发日志</h4>
-      <pre id="deployLogBox" class="config-pre" style="flex:1; margin:0; overflow:auto;"></pre>
-    </div>
-    <div style="flex:1; display:flex; flex-direction:column; min-width:0;">
-      <h4 style="margin:0 0 6px 0; font-size:14px; color:#374151;">配置拉取日志</h4>
-      <pre id="pullLogBox" class="config-pre" style="flex:1; margin:0; overflow:auto;"></pre>
-    </div>
+  <div class="toolbar">
+    <button id="lgTabPull" class="primary" onclick="switchLogTab('pull')">配置拉取日志</button>
+    <button id="lgTabDeploy" onclick="switchLogTab('deploy')">配置下发日志</button>
+    <button id="lgTabXfer" onclick="switchLogTab('xfer')">FTP/SFTP 日志</button>
+    <button class="action" style="margin-left:auto;" onclick="loadLogs()">刷新日志</button>
+  </div>
+  <div style="display:flex; flex-direction:column; height:calc(100vh - 200px);">
+    <pre id="pullLogBox" class="config-pre lg-box" style="flex:1; margin:0; overflow:auto;"></pre>
+    <pre id="deployLogBox" class="config-pre lg-box hidden" style="flex:1; margin:0; overflow:auto;"></pre>
+    <pre id="xferLogBox" class="config-pre lg-box hidden" style="flex:1; margin:0; overflow:auto;"></pre>
   </div>
 </section>
 
 <!--SHOW_BODY-->
+<!--BATCH_BODY-->
 
 <script>
 const $ = s => document.querySelector(s);
@@ -328,8 +336,9 @@ function showMainTab(name, btn) {
   if (name === 'devices') { loadDevices(); resetForm(); }
   if (name === 'settings') loadSettings();
   if (name === 'logs') loadLogs();
-  if (name === 'ftp_files') loadFtpFiles();
+  if (name === 'ftp_files') { loadFtpFiles(); loadSettings(); }
   if (name === 'deploy') loadDeployDevices();
+  if (name === 'batchpwd') loadBatchDevices();
 }
 
 function switchSubTab(mainTab, type, btn) {
@@ -487,7 +496,11 @@ async function batchDelete() {
   } catch(e) { alert('删除失败: ' + e.message); }
 }
 
+// 只有点「编辑」带入的 ID 才是更新；手工在 ID 框里填数字属于「新增并指定 ID」
+let editingId = { firewall: null, switch: null, linux: null };
+
 function resetForm() {
+  editingId[currentSubTab] = null;
   if (currentSubTab === 'firewall') {
     ['d_fw_id','d_fw_name','d_fw_host','d_fw_vendor'].forEach(i => $('#'+i).value = '');
     $('#d_fw_protocol').value = 'ftp';
@@ -502,6 +515,7 @@ function resetForm() {
 }
 
 function editDevice(d) {
+  editingId[currentSubTab] = d.id;
   if (currentSubTab === 'firewall') {
     $('#d_fw_id').value = d.id; $('#d_fw_name').value = d.name; $('#d_fw_host').value = d.host || '';
     $('#d_fw_vendor').value = d.vendor || ''; $('#d_fw_protocol').value = d.protocol || 'ftp'; $('#d_fw_enabled').checked = !!d.enabled;
@@ -528,9 +542,14 @@ async function saveDevice(type) {
   }
   if (!body.name) return alert('设备名称必填');
 
+  // 更新还是新增，取决于是否点了「编辑」，而不是 ID 框里有没有数字，
+  // 否则手填 ID 新增时会对着不存在的记录发 PUT，后端更新 0 行也算成功
+  const editId = editingId[type];
+  body.id = editId || (body.id ? parseInt(body.id, 10) : null);
+
   try {
-    const url = body.id ? `/api/devices/${type}/${body.id}` : `/api/devices/${type}`;
-    const method = body.id ? 'PUT' : 'POST';
+    const url = editId ? `/api/devices/${type}/${editId}` : `/api/devices/${type}`;
+    const method = editId ? 'PUT' : 'POST';
     await api(url, {method, body: JSON.stringify(body)});
     alert('保存成功'); resetForm(); loadDevices();
   } catch(e) { alert('保存失败：' + e.message); }
@@ -656,12 +675,13 @@ async function loadSettings() {
     
     $('#s_ftp_port').value = s.ftp_port;
     $('#s_ftp_user').value = s.ftp_user;
-    $('#s_ftp_pass').value = s.ftp_pass;
+    // 密码属于敏感信息，不回填明文
+    $('#s_ftp_pass').value = '';
     $('#s_ftp_root').value = s.ftp_root_dir;
     $('#s_ftp_enabled').checked = s.ftp_enabled === '1';
     $('#s_sftp_port').value = s.sftp_port;
     $('#s_sftp_user').value = s.sftp_user;
-    $('#s_sftp_pass').value = s.sftp_pass;
+    $('#s_sftp_pass').value = '';
     $('#s_sftp_enabled').checked = s.sftp_enabled === '1';
     
     $('#s_fw_store').value = s.fw_store_dir;
@@ -681,9 +701,9 @@ async function loadSettings() {
 
 async function saveSettings() {
   const body = {
-    ftp_port: $('#s_ftp_port').value, ftp_user: $('#s_ftp_user').value, ftp_pass: $('#s_ftp_pass').value,
+    ftp_port: $('#s_ftp_port').value, ftp_user: $('#s_ftp_user').value,
     ftp_root_dir: $('#s_ftp_root').value, ftp_enabled: $('#s_ftp_enabled').checked ? '1' : '0',
-    sftp_port: $('#s_sftp_port').value, sftp_user: $('#s_sftp_user').value, sftp_pass: $('#s_sftp_pass').value,
+    sftp_port: $('#s_sftp_port').value, sftp_user: $('#s_sftp_user').value,
     sftp_enabled: $('#s_sftp_enabled').checked ? '1' : '0',
     fw_store_dir: $('#s_fw_store').value, sw_store_dir: $('#s_sw_store').value, linux_store_dir: $('#s_lx_store').value,
     show_store_dir: $('#s_show_store').value,
@@ -692,29 +712,72 @@ async function saveSettings() {
     min_age_sec: $('#s_min_age_sec').value,
     pull_enabled: $('#s_pull_enabled').checked ? '1' : '0'
   };
+  // 密码留空即不上送，后端保持原值不变
+  const ftpPwd = $('#s_ftp_pass').value.trim();
+  if (ftpPwd) body.ftp_pass = ftpPwd;
+  const sftpPwd = $('#s_sftp_pass').value.trim();
+  if (sftpPwd) body.sftp_pass = sftpPwd;
   await api('/api/settings', {method:'POST', body: JSON.stringify(body)});
   alert('参数已保存。');
+  loadSettings();
+}
+
+// 日志着色规矩：以写入端的固定标识为准（行首时间戳之后紧跟 [错误] / [警告]），
+// 没有标识的历史行才用强关键字兜底，避免设备名或回显里的普通词被误标
+const LOG_ERR_MARK = /^\d{2}:\d{2}:\d{2} \[错误\]/;
+const LOG_WARN_MARK = /^\d{2}:\d{2}:\d{2} \[警告\]/;
+const LOG_ERR_FALLBACK = /(❌|Traceback|Exception)/;
+const LOG_WARN_FALLBACK = /(⚠|警告)/;
+
+function logHtml(lines, emptyText) {
+  if (!Array.isArray(lines)) return '（日志读取异常）';
+  if (!lines.length) return emptyText;
+  return lines.map(l => {
+    let cls = '';
+    if (LOG_ERR_MARK.test(l) || LOG_ERR_FALLBACK.test(l)) cls = 'lg-err';
+    else if (LOG_WARN_MARK.test(l) || LOG_WARN_FALLBACK.test(l)) cls = 'lg-warn';
+    return `<span class="${cls}">${esc(l)}</span>`;
+  }).join('\n');
+}
+
+// 拉取日志与下发日志分栏切换，同一时间只看一个，避免并排挤压难读
+const LOG_TABS = [
+  {key: 'pull',   box: 'pullLogBox',   tab: 'lgTabPull'},
+  {key: 'deploy', box: 'deployLogBox', tab: 'lgTabDeploy'},
+  {key: 'xfer',   box: 'xferLogBox',   tab: 'lgTabXfer'}
+];
+
+function switchLogTab(which) {
+  LOG_TABS.forEach(t => {
+    $('#' + t.box).classList.toggle('hidden', t.key !== which);
+    $('#' + t.tab).classList.toggle('primary', t.key === which);
+  });
+  loadLogs();
 }
 
 async function loadLogs() {
   try {
-    const [pullLines, deployLines] = await Promise.all([
+    const [pullLines, deployLines, xferLines] = await Promise.all([
       api('/api/logs?channel=pull'),
-      api('/api/logs?channel=deploy')
+      api('/api/logs?channel=deploy'),
+      api('/api/logs?channel=xfer')
     ]);
-    const pullEl = $('#pullLogBox');
-    const deployEl = $('#deployLogBox');
-    pullEl.textContent = Array.isArray(pullLines) ? (pullLines.join('\n') || '（暂无拉取日志）') : '（日志读取异常）';
-    deployEl.textContent = Array.isArray(deployLines) ? (deployLines.join('\n') || '（暂无下发日志）') : '（日志读取异常）';
-    pullEl.scrollTop = pullEl.scrollHeight;
-    deployEl.scrollTop = deployEl.scrollHeight;
+    $('#pullLogBox').innerHTML = logHtml(pullLines, '（暂无拉取日志）');
+    $('#deployLogBox').innerHTML = logHtml(deployLines, '（暂无下发日志）');
+    $('#xferLogBox').innerHTML = logHtml(xferLines, '（暂无 FTP/SFTP 日志）');
+    ['pullLogBox', 'deployLogBox', 'xferLogBox'].forEach(id => {
+      const el = $('#' + id);
+      el.scrollTop = el.scrollHeight;
+    });
   } catch (e) {
-    $('#pullLogBox').textContent = '获取日志失败：' + e.message;
-    $('#deployLogBox').textContent = '获取日志失败：' + e.message;
+    ['pullLogBox', 'deployLogBox', 'xferLogBox'].forEach(id => {
+      $('#' + id).innerHTML = esc('获取日志失败：' + e.message);
+    });
   }
 }
 
 /* PING_JS_PLACEHOLDER */
+/* BATCH_JS_PLACEHOLDER */
 loadDashboard();
 setInterval(() => {
   if (!$('#logs').classList.contains('hidden')) loadLogs();
@@ -726,7 +789,11 @@ setInterval(() => {
 # 不往主页面里堆逻辑（模块与配置下发相互独立）
 from .show_ui import SHOW_NAV, SHOW_BODY
 from .ping_ui import PING_JS
+from .batchpwd_ui import BATCH_NAV, BATCH_BODY, BATCH_JS
 
 STATIC_HTML = (STATIC_HTML.replace("<!--SHOW_NAV-->", SHOW_NAV)
                .replace("<!--SHOW_BODY-->", SHOW_BODY)
+               .replace("<!--BATCH_NAV-->", BATCH_NAV)
+               .replace("<!--BATCH_BODY-->", BATCH_BODY)
+               .replace("/* BATCH_JS_PLACEHOLDER */", BATCH_JS)
                .replace("/* PING_JS_PLACEHOLDER */", PING_JS))

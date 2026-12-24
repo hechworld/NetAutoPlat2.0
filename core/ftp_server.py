@@ -17,8 +17,8 @@ def run_ftp_server():
                 continue
 
             port = int(s.get("ftp_port") or 21)
-            user = s.get("ftp_user") or "admin"
-            pwd = s.get("ftp_pass") or "CETC28-atc10"
+            user = s.get("ftp_user") or "atc"
+            pwd = s.get("ftp_pass") or ""
             root = resolve_path(s.get("ftp_root_dir") or "data/ftp_upload")
             root.mkdir(parents=True, exist_ok=True)
 
@@ -31,10 +31,10 @@ def run_ftp_server():
             handler.passive_ports = range(60000, 60010) # 固定数据端口
 
             _ftp_server = FTPServer(("0.0.0.0", port), handler)
-            log(f"[ftp] FTP 服务启动，端口: {port}, 目录: {root}", channel="system")
+            log(f"[ftp] FTP 服务启动，端口: {port}, 目录: {root}", channel="xfer")
             _ftp_server.serve_forever()
         except Exception as e:
-            log(f"[ftp] 启动失败: {e}", channel="system")
+            log(f"[ftp] 启动失败: {e}", channel="xfer", level="error")
             time.sleep(10)
         finally:
             _ftp_server = None
@@ -45,5 +45,5 @@ def start_ftp_thread():
 def reload_ftp_server():
     global _ftp_server
     if _ftp_server:
-        log("[ftp] 配置变更，重启 FTP...", channel="system")
+        log("[ftp] 配置变更，重启 FTP...", channel="xfer")
         _ftp_server.close_all()

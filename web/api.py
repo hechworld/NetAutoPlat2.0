@@ -102,13 +102,21 @@ def api_create_device(dev_type: str, d: DeviceIn):
 @router.put("/api/devices/{dev_type}/{dev_id}")
 def api_update_device(dev_type: str, dev_id: int, d: DeviceIn):
     try:
+        if dev_type not in ("firewall", "switch", "linux"):
+            raise HTTPException(400, "未知设备类型")
+        # 更新前先确认记录存在，避免“更新到不存在的记录也返回成功”的假保存
+        with db_session() as c:
+            if not c.execute(f"SELECT 1 FROM {dev_type}_devices WHERE id=?", (dev_id,)).fetchone():
+                raise HTTPException(400, f"设备 ID {dev_id} 不存在，请清空 ID 后重新保存")
         if dev_type == "firewall":
             firewall.update_device(dev_id, d.model_dump())
         elif dev_type == "switch":
             switch.update_device(dev_id, d.model_dump())
-        elif dev_type == "linux":
+        else:
             linux.update_device(dev_id, d.model_dump())
         return {"ok": True}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(400, str(e))
 
@@ -174,7 +182,8 @@ def _background_deploy(task_id, device_ids, config_text):
         success, msg = deploy_config(dev, config_text)
         res["status"] = "success" if success else "error"
         res["msg"] = msg
-        log(f"[deploy] {dev['name']} ({dev['host']}): {'✅成功' if success else '❌失败 - ' + msg}", channel="deploy")
+        log(f"[deploy] {dev['name']} ({dev['host']}): {'✅成功' if success else '❌失败 - ' + msg}",
+            channel="deploy", level="info" if success else "error")
     deploy_tasks[task_id]["status"] = "completed"
 
 
@@ -201,7 +210,7 @@ def api_get_settings():
     try:
         return get_settings()
     except Exception as e:
-        log(f"[api] 获取设置报错: {e}")
+        log(f"[api] 获取设置报错: {e}", level="error")
         raise HTTPException(500, str(e))
 
 
@@ -253,7 +262,7 @@ def api_download_template(dev_type: str):
         from openpyxl.worksheet.datavalidation import DataValidation  # 延迟加载
     except Exception as e:
         import traceback as _tb
-        log(f"[template] 依赖加载失败: {e}\n{_tb.format_exc()}", channel="system")
+        log(f"[template] 依赖加载失败: {e}\n{_tb.format_exc()}", channel="system", level="error")
         raise HTTPException(500, f"服务端缺少依赖（pandas/openpyxl）：{e}")
     scp_col = "SCP路径（华三 flash:/startup.cfg；华为 flash:/vrpcfg.zip）"
     if dev_type == "firewall":
@@ -377,5 +386,5 @@ async def api_import_devices(dev_type: str, file: UploadFile = File(...)):
         return {"count": count}
     except Exception as e:
         import traceback as _tb
-        log(f"[import] {dev_type} 导入失败: {e}\n{_tb.format_exc()}", channel="system")
+        log(f"[import] {dev_type} 导入失败: {e}\n{_tb.format_exc()}", channel="system", level="error")
         raise HTTPException(400, f"解析失败: {e}")

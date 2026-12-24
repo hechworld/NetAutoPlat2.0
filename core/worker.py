@@ -42,6 +42,11 @@ def _concurrency():
         return 1
 
 
+def _lv(status):
+    """拉取结果状态 → 日志级别"""
+    return "error" if status == "error" else ("warn" if status == "empty" else "info")
+
+
 def pull_all_scheduled():
     sw_devs = [d for d in switch.list_devices() if d["enabled"] and d["schedule_mode"] == "scheduled"]
     lx_devs = [d for d in linux.list_devices() if d["enabled"] and d["schedule_mode"] == "scheduled"]
@@ -52,7 +57,7 @@ def pull_all_scheduled():
         futures += [ex.submit(_do_pull_device, "linux", d) for d in lx_devs]
         for fut in as_completed(futures):
             name, status, msg = fut.result()
-            log(f"[定时拉取] {name}：{msg}")
+            log(f"[定时拉取] {name}：{msg}", level=_lv(status))
 
 
 def pull_all_force(dev_type):
@@ -65,7 +70,7 @@ def pull_all_force(dev_type):
     with ThreadPoolExecutor(max_workers=_concurrency()) as ex:
         for fut in as_completed([ex.submit(_do_pull_device, dev_type, d) for d in devs]):
             name, status, msg = fut.result()
-            log(f"[全量拉取] {name}：{msg}")
+            log(f"[全量拉取] {name}：{msg}", level=_lv(status))
 
 
 def trigger_manual_pull(dev_type, dev_id):
@@ -90,9 +95,9 @@ def _pull_single(dev_type, dev_id):
         if dev:
             log(f"[手动拉取] 开始处理 {dev['name']}…")
             name, status, msg = _do_pull_device(dev_type, dev)
-            log(f"[手动拉取] {name}：{msg}")
+            log(f"[手动拉取] {name}：{msg}", level=_lv(status))
     except Exception as e:
-        log(f"[任务队列] 异常：{e}")
+        log(f"[任务队列] 异常：{e}", level="error")
     finally:
         with queue_lock:
             queued_ids.discard(f"{dev_type}_{dev_id}")
@@ -142,5 +147,5 @@ def start_worker():
                 last_pull = now
                 update_settings({"last_pull_ts": str(int(now))})
         except Exception as e:
-            log(f"[worker] 异常: {e}")
+            log(f"[worker] 异常: {e}", level="error")
         time.sleep(2)
