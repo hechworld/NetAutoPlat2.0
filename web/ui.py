@@ -49,11 +49,15 @@ STATIC_HTML = r"""<!doctype html>
   .dash-table { width:100%; border-collapse:collapse; background:#fff; border-radius:8px; box-shadow:0 1px 3px rgba(0,0,0,.06); }
   .dash-table th { background:#f9fafb; padding:10px; text-align:left; font-size:13px; font-weight:600; color:#374151; border-bottom:1px solid #e5e7eb; }
   .dash-table td { padding:10px; border-bottom:1px solid #f3f4f6; vertical-align:top; }
-  .dash-table details { cursor:pointer; }
-  .dash-table summary { list-style:none; display:flex; align-items:center; gap:8px; outline:none; }
-  .dash-table summary::-webkit-details-marker { display:none; }
-  .dash-table summary::before { content:'▶'; font-size:10px; color:#9ca3af; transition:transform 0.2s; }
-  .dash-table details[open] summary::before { transform:rotate(90deg); }
+  
+  
+  
+  
+  
+  .dash-table .caret { display:inline-block; width:12px; font-size:10px; color:#9ca3af; transition:transform .2s; }
+  .dash-table .caret.open { transform:rotate(90deg); }
+  .dash-table tr.dev-main { cursor:pointer; }
+  .dash-table tr.dev-main:hover { background:#f9fafb; }
 
   .sub-configs { margin-top:10px; border-left:2px solid #2563eb; padding-left:16px; }
   .sub-configs table { width:100%; background:#f8fafc; border-radius:6px; border:1px solid #e5e7eb; box-shadow:none; }
@@ -78,9 +82,6 @@ STATIC_HTML = r"""<!doctype html>
 <header>
   <h1>NetAutoPlat</h1>
   <span class="sp"></span>
-  <button class="primary" onclick="doIngest()">扫描防火墙配置文件</button>
-  <button class="primary" onclick="doPullAll('switch')">强制拉取所有交换机</button>
-  <button class="primary" onclick="doPullAll('linux')">强制拉取所有 Linux</button>
 </header>
 
 <nav>
@@ -105,7 +106,7 @@ STATIC_HTML = r"""<!doctype html>
     <button class="primary" style="margin-left:auto;" onclick="loadDashboard()">刷新列表</button>
   </div>
   <table class="dash-table">
-    <thead><tr><th>设备ID</th><th>设备名称</th><th>IP地址</th><th>上次备份时间</th></tr></thead>
+    <thead><tr><th style="width:110px;">设备ID</th><th>设备名称</th><th style="width:160px;">IP地址</th><th style="width:190px;">上次备份时间</th></tr></thead>
     <tbody id="fileBody"></tbody>
   </table>
 </section>
@@ -130,7 +131,8 @@ STATIC_HTML = r"""<!doctype html>
   </div>
   <div class="toolbar">
     <span class="muted">此列表展示通过内嵌 FTP / SFTP 服务端接收到的原始文件。</span>
-    <button class="primary" style="margin-left:auto;" onclick="loadFtpFiles()">刷新列表</button>
+    <button class="primary" style="margin-left:auto;" onclick="doIngest()">扫描防火墙配置文件</button>
+    <button class="primary" onclick="loadFtpFiles()">刷新列表</button>
   </div>
   <table>
     <thead><tr><th>文件名</th><th>大小</th><th>修改时间</th><th>操作</th></tr></thead>
@@ -147,6 +149,8 @@ STATIC_HTML = r"""<!doctype html>
   <div class="toolbar">
     <button class="danger" onclick="batchDelete()">批量删除选中</button>
     <button class="action" onclick="checkPing(this)">连通性检测</button>
+    <button class="action" onclick="markReachable()">勾选连通设备</button>
+    <button class="action" id="btnPullSelected" onclick="pullSelected(currentSubTab)">拉取勾选的设备</button>
     <span class="sp" style="flex:1"></span>
     <input type="file" id="excelFile" accept=".xlsx, .xls" style="display:none" onchange="uploadExcel(this)">
     <button class="action" onclick="document.getElementById('excelFile').click()">导入 Excel</button>
@@ -362,6 +366,15 @@ function getPrefix(type) {
   return '';
 }
 
+// 展开/收起某台设备的历史版本行
+function toggleVersions(id) {
+  const row = document.getElementById('ver-' + id);
+  const caret = document.getElementById('caret-' + id);
+  if (!row) return;
+  const hidden = row.classList.toggle('hidden');
+  if (caret) caret.classList.toggle('open', !hidden);
+}
+
 async function loadDashboard() {
   const devices = await api('/api/dashboard/' + currentSubTab);
 
@@ -377,22 +390,20 @@ async function loadDashboard() {
       : '<tr><td colspan="4" class="muted">暂无备份记录</td></tr>';
 
     return `
-      <tr>
+      <tr class="dev-main" onclick="toggleVersions(${d.id})">
+        <td style="white-space:nowrap; font-weight:600; color:#374151;"><span id="caret-${d.id}" class="caret">▶</span> ${getPrefix(currentSubTab)}${d.id}</td>
+        <td style="word-break:break-all; font-weight:600; color:#2563eb;">${esc(d.name)}</td>
+        <td style="white-space:nowrap; color:#6b7280;">${esc(d.host || '-')}</td>
+        <td style="white-space:nowrap; color:#6b7280;">${esc(d.last_backup)}</td>
+      </tr>
+      <tr id="ver-${d.id}" class="hidden">
         <td colspan="4" style="padding:0;">
-          <details>
-            <summary style="padding:12px 10px; display:flex; font-size:13px; border-bottom:1px solid #f3f4f6;">
-              <span style="width:80px; font-weight:600; color:#374151;">${getPrefix(currentSubTab)}${d.id}</span>
-              <span style="width:200px; font-weight:600; color:#2563eb;">${esc(d.name)}</span>
-              <span style="width:200px; color:#6b7280;">${esc(d.host || '-')}</span>
-              <span style="color:#6b7280;">${esc(d.last_backup)}</span>
-            </summary>
-            <div class="sub-configs">
-              <table>
-                <thead><tr><th>版本号</th><th>备份时间</th><th>来源</th><th>操作</th></tr></thead>
-                <tbody>${recentList}</tbody>
-              </table>
-            </div>
-          </details>
+          <div class="sub-configs">
+            <table>
+              <thead><tr><th>版本号</th><th>备份时间</th><th>来源</th><th>操作</th></tr></thead>
+              <tbody>${recentList}</tbody>
+            </table>
+          </div>
         </td>
       </tr>`;
   }).join('') || '<tr><td colspan="4" class="muted" style="padding:20px;text-align:center;">暂无资产</td></tr>';
@@ -452,6 +463,17 @@ async function loadDevices() {
     $('#devTableHead').innerHTML = '<tr><th width="40"><input type="checkbox" id="checkAllDev" onclick="toggleAllDev(this)"></th><th>ID</th><th>名称</th><th>IP</th><th>连通</th><th>计划</th><th>启用</th><th>操作</th></tr>';
   }
 
+  // 批量拉取按钮跟随当前资产类型：防火墙没有拉取概念，直接隐藏
+  const pullBtnBar = $('#btnPullSelected');
+  if (pullBtnBar) {
+    if (currentSubTab === 'firewall') {
+      pullBtnBar.classList.add('hidden');
+    } else {
+      pullBtnBar.classList.remove('hidden');
+      pullBtnBar.textContent = currentSubTab === 'switch' ? '拉取勾选的交换机' : '拉取勾选的 Linux';
+    }
+  }
+
   $('#devBody').innerHTML = rows.map(d => {
     const displayId = `${getPrefix(currentSubTab)}${d.id}`;
     const pullBtn = currentSubTab !== 'firewall' ? `<button class="action" onclick='pullSingle("${currentSubTab}", ${d.id}, "${esc(d.name)}")'>立即拉取</button>` : '';
@@ -459,15 +481,15 @@ async function loadDevices() {
     let tr = '';
 
     if (currentSubTab === 'firewall') {
-      tr = `${checkBox}<td>${displayId}</td><td>${esc(d.name)}</td><td>${esc(d.vendor)}</td><td>${esc(d.host)}</td><td id="ping-${d.id}" class="muted">-</td><td>${(d.protocol || 'ftp').toUpperCase()}</td><td>${d.enabled ? '是' : '否'}</td>
+      tr = `${checkBox}<td>${displayId}</td><td>${esc(d.name)}</td><td>${esc(d.vendor)}</td><td>${esc(d.host)}</td><td id="ping-${currentSubTab}-${d.id}" class="muted">-</td><td>${(d.protocol || 'ftp').toUpperCase()}</td><td>${d.enabled ? '是' : '否'}</td>
             <td><button onclick='editDevice(${JSON.stringify(d)})'>编辑</button><button class="danger" onclick="delDevice(${d.id})">删除</button></td>`;
     } else if (currentSubTab === 'switch') {
-      tr = `${checkBox}<td>${displayId}</td><td>${esc(d.name)}</td><td>${esc(d.host)}</td><td id="ping-${d.id}" class="muted">-</td><td>${esc(d.vendor || '-')}</td><td><code>${esc(d.command)}</code></td>
+      tr = `${checkBox}<td>${displayId}</td><td>${esc(d.name)}</td><td>${esc(d.host)}</td><td id="ping-${currentSubTab}-${d.id}" class="muted">-</td><td>${esc(d.vendor || '-')}</td><td><code>${esc(d.command)}</code></td>
             <td style="color:${d.schedule_mode==='manual'?'#f59e0b':'#10b981'}">${d.schedule_mode==='manual'?'手工':'定时'}</td>
             <td>${d.enabled ? '是' : '否'}</td>
             <td>${pullBtn}<button onclick='editDevice(${JSON.stringify(d)})'>编辑</button><button class="danger" onclick="delDevice(${d.id})">删除</button></td>`;
     } else {
-      tr = `${checkBox}<td>${displayId}</td><td>${esc(d.name)}</td><td>${esc(d.host)}</td><td id="ping-${d.id}" class="muted">-</td>
+      tr = `${checkBox}<td>${displayId}</td><td>${esc(d.name)}</td><td>${esc(d.host)}</td><td id="ping-${currentSubTab}-${d.id}" class="muted">-</td>
             <td style="color:${d.schedule_mode==='manual'?'#f59e0b':'#10b981'}">${d.schedule_mode==='manual'?'手工':'定时'}</td>
             <td>${d.enabled ? '是' : '否'}</td>
             <td>${pullBtn}<button onclick='editDevice(${JSON.stringify(d)})'>编辑</button><button class="danger" onclick="delDevice(${d.id})">删除</button></td>`;
@@ -591,6 +613,22 @@ async function doIngest() {
 async function doPullAll(type) {
   await api(`/api/actions/pull/${type}`, {method:'POST'});
   alert(`已触发后台强制拉取任务。`);
+}
+
+async function pullSelected(type) {
+  const checked = Array.from(document.querySelectorAll('.dev-checkbox:checked')).map(c => parseInt(c.value));
+  if (!checked.length) return alert('请先勾选要拉取的设备');
+  const label = type === 'switch' ? '交换机' : 'Linux 主机';
+  if (!confirm(`确认拉取勾选的 ${checked.length} 台${label}？`)) return;
+  try {
+    const r = await api(`/api/actions/pull_selected/${type}`, {
+      method: 'POST',
+      body: JSON.stringify({ids: checked})
+    });
+    alert(`已提交 ${r.count} 台${label}的拉取任务，结果可在运行日志查看。`);
+  } catch (e) {
+    alert('提交失败：' + e.message);
+  }
 }
 
 // ======= 下发专属逻辑 =======

@@ -41,7 +41,7 @@ def _as_relative(p):
 
 
 DEFAULT_SETTINGS = {
-    "pull_enabled": "1", "pull_interval": "24", "pull_concurrency": "1",
+    "pull_enabled": "0", "pull_interval": "24", "pull_concurrency": "1",
     "ingest_enabled": "1", "min_age_sec": "3",
     "fw_incoming_dir": "data/incoming",
     "fw_store_dir": "data/configs/firewall",

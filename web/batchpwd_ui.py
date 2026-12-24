@@ -7,8 +7,16 @@ BATCH_BODY = """<section id="batchpwd" class="page hidden">
     <button class="sub-tab active" onclick="bpSwitchType('switch', this)">交换机</button>
     <button class="sub-tab" onclick="bpSwitchType('linux', this)">Linux</button>
   </div>
+  <div class="settings-group">
+    <h3>批量设置新密码</h3>
+    <div style="display:flex; gap:12px; align-items:flex-end;">
+      <label class="field" style="flex:1;">新密码<input id="bpPwd" type="text" autocomplete="off" placeholder="仅更新资产清单中的密码记录"></label>
+      <button class="primary" onclick="bpSubmit()">执行批量改密</button>
+    </div>
+    <div class="muted" id="bpResult" style="margin-top:8px;">仅更新资产清单中保存的密码记录，不会登录设备修改密码。</div>
+  </div>
   <div class="toolbar">
-    <span class="muted">勾选设备后填写新密码。仅更新资产清单中保存的密码记录，不会登录设备修改密码。</span>
+    <span class="muted">在下方清单中勾选要改密的设备。</span>
     <button class="primary" style="margin-left:auto;" onclick="loadBatchDevices()">刷新列表</button>
   </div>
   <table class="dash-table">
@@ -22,15 +30,6 @@ BATCH_BODY = """<section id="batchpwd" class="page hidden">
     </thead>
     <tbody id="bpBody"><tr><td colspan="4" class="muted">加载中…</td></tr></tbody>
   </table>
-  <div class="settings-group" style="margin-top:16px;">
-    <h3>批量设置新密码</h3>
-    <div style="display:flex; gap:12px; align-items:flex-end;">
-      <label class="field" style="flex:1;">新密码<input id="bpPwd" type="password" autocomplete="new-password"></label>
-      <label class="field" style="flex:1;">确认新密码<input id="bpPwd2" type="password" autocomplete="new-password"></label>
-      <button class="primary" onclick="bpSubmit()">执行批量改密</button>
-    </div>
-    <div class="muted" id="bpResult" style="margin-top:8px;"></div>
-  </div>
 </section>"""
 
 BATCH_JS = """// ===== 批量改密（交换机 / Linux）=====
@@ -71,10 +70,8 @@ function bpToggleAll(el) {
 async function bpSubmit() {
   const ids = [...document.querySelectorAll('#batchpwd .bp-chk:checked')].map(c => Number(c.value));
   const pwd = $('#bpPwd').value;
-  const pwd2 = $('#bpPwd2').value;
   if (!ids.length) { alert('请先勾选要改密的设备'); return; }
   if (!pwd) { alert('新密码不能为空'); return; }
-  if (pwd !== pwd2) { alert('两次输入的密码不一致'); return; }
   const label = bpType === 'switch' ? '交换机' : 'Linux';
   if (!confirm(`确认将 ${ids.length} 台${label}资产的密码记录改为新密码？`)) return;
   try {
@@ -84,7 +81,6 @@ async function bpSubmit() {
     });
     $('#bpResult').textContent = `已更新 ${res.updated} 台${label}资产的密码记录`;
     $('#bpPwd').value = '';
-    $('#bpPwd2').value = '';
     $('#bpAll').checked = false;
     loadBatchDevices();
   } catch (e) {

@@ -6,14 +6,19 @@
 
 PING_JS = r"""
 // ======= 资产连通性检测 =======
+// 结果按「类型-设备ID」保存：交换机、Linux 的 ID 都从 1 开始，只按 ID 会让两台设备串结果
 let pingResults = {};
 
-function pingCell(id) {
-  return document.getElementById('ping-' + id);
+function pingKey(type, id) {
+  return type + '-' + id;
 }
 
-function renderPing(r) {
-  const cell = pingCell(r.id);
+function pingCell(type, id) {
+  return document.getElementById('ping-' + type + '-' + id);
+}
+
+function renderPing(type, id, r) {
+  const cell = pingCell(type, id);
   if (!cell) return;
   if (r.ok) {
     cell.textContent = r.ms === 0 ? '✅ <1ms' : (r.ms ? '✅ ' + r.ms + 'ms' : '✅ 可达');
@@ -28,7 +33,10 @@ function renderPing(r) {
 }
 
 function renderPingAll() {
-  Object.keys(pingResults).forEach(id => renderPing(pingResults[id]));
+  Object.keys(pingResults).forEach(k => {
+    const r = pingResults[k];
+    renderPing(r.type, r.id, r);
+  });
 }
 
 function pingErrText(data, text) {
@@ -39,6 +47,7 @@ function pingErrText(data, text) {
 }
 
 async function checkPing(btn) {
+  const type = currentSubTab;
   const boxes = Array.from(document.querySelectorAll('.dev-checkbox'));
   if (boxes.length === 0) return alert('当前表格没有设备');
   const checked = boxes.filter(c => c.checked).map(c => parseInt(c.value));
@@ -49,7 +58,7 @@ async function checkPing(btn) {
 
   if (btn) btn.disabled = true;
   ids.forEach(id => {
-    const cell = pingCell(id);
+    const cell = pingCell(type, id);
     if (cell) {
       cell.textContent = '检测中…';
       cell.style.color = '#2563eb';
@@ -62,7 +71,7 @@ async function checkPing(btn) {
     const res = await fetch('/api/actions/ping', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({dev_type: currentSubTab, ids: ids})
+      body: JSON.stringify({dev_type: type, ids: ids})
     });
     const text = await res.text();
     let data = {};
@@ -70,23 +79,44 @@ async function checkPing(btn) {
     if (!res.ok) throw new Error(pingErrText(data, text));
 
     (data.results || []).forEach(r => {
-      pingResults[r.id] = r;
-      renderPing(r);
+      r.type = type;
+      pingResults[pingKey(type, r.id)] = r;
+      renderPing(type, r.id, r);
     });
     ids.forEach(id => {
-      if (!pingResults[id]) {
-        const cell = pingCell(id);
+      if (!pingResults[pingKey(type, id)]) {
+        const cell = pingCell(type, id);
         if (cell) cell.textContent = '-';
       }
     });
   } catch (e) {
     alert('检测失败：' + e.message);
     ids.forEach(id => {
-      const cell = pingCell(id);
+      const cell = pingCell(type, id);
       if (cell) { cell.textContent = '-'; cell.title = ''; }
     });
   } finally {
     if (btn) btn.disabled = false;
   }
+}
+
+// 一键勾选「检测过且连通」的设备：未检测过的保持不勾，其余全部取消
+function markReachable() {
+  const type = currentSubTab;
+  const boxes = Array.from(document.querySelectorAll('.dev-checkbox'));
+  if (boxes.length === 0) return alert('当前表格没有设备');
+
+  let hit = 0;
+  boxes.forEach(c => {
+    const id = parseInt(c.value);
+    const r = pingResults[pingKey(type, id)];
+    const ok = !!(r && r.ok);
+    c.checked = ok;
+    if (ok) hit++;
+  });
+
+  const allBox = document.getElementById('checkAllDev');
+  if (allBox) allBox.checked = (hit > 0 && hit === boxes.length);
+  if (!hit) alert('当前没有检测为连通的设备，请先执行连通性检测');
 }
 """

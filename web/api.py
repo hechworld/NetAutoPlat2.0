@@ -169,6 +169,23 @@ def api_pull_single(dev_type: str, dev_id: int):
     return {"ok": True}
 
 
+class PullSelectedBody(BaseModel):
+    ids: List[int] = []
+
+
+@router.post("/api/actions/pull_selected/{dev_type}")
+def api_pull_selected(dev_type: str, body: PullSelectedBody):
+    """按勾选的设备逐台入队拉取，不区分启用状态与计划模式"""
+    if dev_type not in ("switch", "linux"):
+        raise HTTPException(400, "不支持的类型")
+    if not body.ids:
+        raise HTTPException(400, "请先勾选要拉取的设备")
+    for dev_id in body.ids:
+        trigger_manual_pull(dev_type, dev_id)
+    log(f"[批量拉取] 已提交 {len(body.ids)} 台{'交换机' if dev_type == 'switch' else 'Linux'}", channel="system")
+    return {"ok": True, "count": len(body.ids)}
+
+
 # ==================== 配置下发 ====================
 def _background_deploy(task_id, device_ids, config_text):
     for did in device_ids:
